@@ -4,9 +4,17 @@ using PersonalPhotos.Models;
 
 namespace PersonalPhotos.Controllers;
 
-public class LoginsController(ILogins loginService, IHttpContextAccessor httpContextAccessor)
-    : Controller
+public class LoginsController : Controller
 {
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly ILogins _loginService;
+
+    public LoginsController(ILogins loginService, IHttpContextAccessor httpContextAccessor)
+    {
+        _loginService = loginService;
+        _httpContextAccessor = httpContextAccessor;
+    }
+
     public IActionResult Index(string? returnUrl)
     {
         var model = new LoginViewModel { ReturnUrl = returnUrl ?? "" , Email="", Password="" };
@@ -18,17 +26,17 @@ public class LoginsController(ILogins loginService, IHttpContextAccessor httpCon
     {
         if (!ModelState.IsValid)
         {
-            ModelState.AddModelError("", "Invalid login details");
+            ModelState.AddModelError("", "Invalid login detils");
             return View("Login", model);
         }
 
-        var user = await loginService.GetUser(model.Email);
+        var user = await _loginService.GetUser(model.Email);
         if (user != null)
         {
             if (user.Password == model.Password)
             {
                 //ToDo: redirect to home page
-                httpContextAccessor?.HttpContext?.Session.SetString("User", model.Email);
+                _httpContextAccessor?.HttpContext?.Session.SetString("User", model.Email);
             }
             else
             {
@@ -61,14 +69,14 @@ public class LoginsController(ILogins loginService, IHttpContextAccessor httpCon
             return View(model);
         }
 
-        var existingUser = await loginService.GetUser(model.Email);
+        var existingUser = await _loginService.GetUser(model.Email);
         if (existingUser != null)
         {
-            ModelState.AddModelError("", "This email address is already registered");
+            ModelState.AddModelError("", "This email adress is already registered");
             return View(model);
         }
 
-        await loginService.CreateUser(model.Email, model.Password);
+        await _loginService.CreateUser(model.Email, model.Password);
 
         return RedirectToAction("Index", "Logins");
     }
