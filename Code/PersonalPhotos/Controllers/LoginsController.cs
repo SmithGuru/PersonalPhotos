@@ -4,17 +4,9 @@ using PersonalPhotos.Models;
 
 namespace PersonalPhotos.Controllers;
 
-public class LoginsController : Controller
+public class LoginsController(ILogins loginService)
+    : Controller
 {
-    private readonly IHttpContextAccessor _httpContextAccessor;
-    private readonly ILogins _loginService;
-
-    public LoginsController(ILogins loginService, IHttpContextAccessor httpContextAccessor)
-    {
-        _loginService = loginService;
-        _httpContextAccessor = httpContextAccessor;
-    }
-
     public IActionResult Index(string? returnUrl)
     {
         var model = new LoginViewModel { ReturnUrl = returnUrl ?? "" , Email="", Password="" };
@@ -22,33 +14,26 @@ public class LoginsController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Login(LoginViewModel model)
+    public async Task<IActionResult> Login(LoginViewModel model, CancellationToken token)
     {
         if (!ModelState.IsValid)
         {
-            ModelState.AddModelError("", "Invalid login detils");
+            ModelState.AddModelError("", "Invalid login details");
             return View("Login", model);
         }
 
-        var user = await _loginService.GetUser(model.Email);
-        if (user != null)
-        {
-            if (user.Password == model.Password)
-            {
-                //ToDo: redirect to home page
-                _httpContextAccessor?.HttpContext?.Session.SetString("User", model.Email);
-            }
-            else
-            {
-                ModelState.AddModelError("", "Invalid password");
-                return View("Login", model);
-            }
-        }
-        else
+        var loginResult = await loginService.Login(model.Email, model.Password, token);
+        if (loginResult == UserLoginResult.UserNotFound)
         {
             ModelState.AddModelError("", "User was not found");
             return View("Login", model);
         }
+        if (loginResult == UserLoginResult.InvalidPassword)
+        {
+            ModelState.AddModelError("", "Invalid password");
+            return View("Login", model);
+        }
+        
 
         if (!string.IsNullOrEmpty(model.ReturnUrl))
             return Redirect(model.ReturnUrl);
@@ -61,7 +46,7 @@ public class LoginsController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(LoginViewModel model)
+    public async Task<IActionResult> Create(LoginViewModel model, CancellationToken token)
     {
         if (!ModelState.IsValid)
         {
@@ -69,14 +54,14 @@ public class LoginsController : Controller
             return View(model);
         }
 
-        var existingUser = await _loginService.GetUser(model.Email);
+        var existingUser = await loginService.GetUser(model.Email, token);
         if (existingUser != null)
         {
-            ModelState.AddModelError("", "This email adress is already registered");
+            ModelState.AddModelError("", "This email address is already registered");
             return View(model);
         }
 
-        await _loginService.CreateUser(model.Email, model.Password);
+        await loginService.CreateUser(model.Email, model.Password, token);
 
         return RedirectToAction("Index", "Logins");
     }
